@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "computerdive": {
+      "command": "target/release/computerdive.exe",
+      "args": ["serve"],
+      "env": {
+        "COMPUTERDIVE_OVERLAY": "true",
+        "COMPUTERDIVE_FAILSAFE": "true",
+        "COMPUTERDIVE_ALLOW_DANGEROUS_HOTKEYS": "false",
+        "COMPUTERDIVE_MAX_WIDTH": "1024",
+        "COMPUTERDIVE_IMAGE_FORMAT": "jpeg",
+        "COMPUTERDIVE_JPEG_QUALITY": "75",
+        "COMPUTERDIVE_COMPACT_RESPONSES": "true",
+        "COMPUTERDIVE_SKIP_UNCHANGED": "true"
+      }
+    }
+  }
+}

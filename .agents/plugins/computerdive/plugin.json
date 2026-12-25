@@ -1,0 +1,18 @@
+{
+  "name": "computerdive",
+  "displayName": "Computerdive",
+  "version": "0.2.0",
+  "description": "Antigravity-native Windows Computer Use written in Rust: OpenAI-style glowing blue HUD with Google Sans ESC banner, DPI-aware screenshots, hardware SendInput mouse & Unicode keyboard control, token-efficient MCP, and strict safety guards.",
+  "author": {
+    "name": "Yahia Ashry",
+    "url": "https://github.com/Yahiaashry"
+  },
+  "homepage": "https://github.com/Yahiaashry/ComputerDive",
+  "repository": "https://github.com/Yahiaashry/ComputerDive",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Take a screenshot and describe what is currently on my screen",
+    "Open Notepad, type a short checklist, and save it to my Desktop",
+    "Search Google Images for a cute cat photo and save one to my Downloads folder"
+  ]
+}

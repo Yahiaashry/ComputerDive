@@ -1,0 +1,4 @@
+/target
+/.venv
+computerdive_test.*
+*.log
