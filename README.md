@@ -18,10 +18,10 @@
 
 ## Live HUD Preview
 
-Whenever ComputerDive is active, a click-through, per-pixel alpha Win32 overlay surrounds your screen with an **OpenAI-style glowing electric-blue frame**, an animated cyan-blue activity edge glow, a live **blue cursor ring with dual-ring click ripples**, and a top-center **Google Sans** pill reading **`Press ESC if you want to leave Computerdive`**:
+Whenever ComputerDive is active, a click-through, per-pixel alpha Win32 overlay surrounds your screen with an ** glowing electric-blue frame**, an animated cyan-blue activity edge glow, a live **blue cursor ring with dual-ring click ripples**, and a top-center **Google Sans** pill reading **`Press ESC if you want to leave Computerdive`**:
 
 <p align="center">
-  <img src="docs/images/hud-preview.jpg" alt="ComputerDive Live OpenAI-Style Blue HUD with Google Sans Press ESC Banner" width="92%" />
+  <img src="docs/images/hud-preview.jpg" alt="ComputerDive Live Blue HUD with Google Sans Press ESC Banner" width="92%" />
 </p>
 
 Pressing **`ESC`** at any instant immediately closes the overlay, releases any held mouse button, and halts automation (`SafetyError::UserEscaped`).
@@ -41,7 +41,7 @@ Pressing **`ESC`** at any instant immediately closes the overlay, releases any h
 | [`src/mcp.rs`](src/mcp.rs) | `#![forbid(unsafe_code)]` | Zero-overhead JSON-RPC 2.0 stdio MCP server exposing 9 lean tools + compact JSON & native `image` content blocks. |
 | [`src/controller.rs`](src/controller.rs) | `#![forbid(unsafe_code)]` | Orchestrates full-session HUD lifecycle, pre-flight batch validation, duplicate-frame deduplication, mouse/keyboard/window/clipboard ops. |
 | [`src/safety.rs`](src/safety.rs) | `#![forbid(unsafe_code)]` | Top-left `(0, 0)` failsafe, `ESC` kill-switch error, blocked dangerous hotkeys (`Ctrl+Alt+Del`, `Win+L`, `Alt+F4`), text/NUL validation, rate limiter, JSONL audit log. |
-| [`src/capture.rs`](src/capture.rs) | `#![forbid(unsafe_code)]` | Lanczos3 resizing, OpenAI-style blue cursor pointer + ring overlay, optional `0..1000` coordinate grid, 64-bit FNV-1a perceptual frame hash, JPEG/PNG base64 encoding. |
+| [`src/capture.rs`](src/capture.rs) | `#![forbid(unsafe_code)]` | Lanczos3 resizing, blue cursor pointer + ring overlay, optional `0..1000` coordinate grid, 64-bit FNV-1a perceptual frame hash, JPEG/PNG base64 encoding. |
 | [`src/coordinates.rs`](src/coordinates.rs) | `#![forbid(unsafe_code)]` | Bidirectional DPI-aware coordinate mapping across `image` pixels, Gemini-native `0..1000` `normalized` space, `physical` OS pixels, and Win32 `0..65535` virtual-desktop space (including negative secondary monitor offsets). |
 | [`src/config.rs`](src/config.rs) | `#![forbid(unsafe_code)]` | Environment-driven runtime configuration with safe defaults and clamping. |
 | [`src/win32.rs`](src/win32.rs) | Isolated FFI + RAII `Drop` guards | Official Microsoft `windows` crate (`0.58`): Per-Monitor DPI Awareness V2, GDI `BitBlt` capture, hardware `SendInput` (mouse, scan-code hotkeys, `KEYEVENTF_UNICODE`), window management, UTF-16 clipboard. Zero leaked handles. |
