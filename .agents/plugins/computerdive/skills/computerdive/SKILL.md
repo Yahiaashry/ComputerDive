@@ -2,14 +2,14 @@
 name: computerdive
 description: >-
   Control the Windows desktop visually with Computerdive (Antigravity-native Computer Use):
-  OpenAI-style blue HUD frame + Google Sans Escape exit banner, DPI-aware screenshots,
+  glowing blue HUD frame + Google Sans ESC exit banner, DPI-aware screenshots,
   mouse/keyboard control, window management, and clipboard.
 ---
 
 # Computerdive — Token-Efficient Desktop Control
 
 1. **Session HUD (Start → Finish)**:
-   - The glowing blue screen border, Google Sans **"Press ESC if you want to leave Computerdive"** banner, and OpenAI-style blue mouse ring start automatically on your first Computerdive call and stay visible until the task is complete.
+   - The glowing blue screen border, Google Sans **"Press ESC if you want to leave Computerdive"** banner, and glowing blue mouse ring start automatically on your first Computerdive call and stay visible until the task is complete.
    - When the task finishes, call `computerdive_overlay(action="stop")` to close the blue frame cleanly.
    - If the user presses **Escape**, stop immediately (`UserEscaped`) and wait for user instructions.
 
