@@ -11,7 +11,7 @@
 </p>
 
 <h3 align="center">
-  An Antigravity-native, OpenAI-style Windows Computer Use engine written in pure Rust — featuring a glowing blue live HUD, Google Sans <code>ESC</code> kill-switch banner, Per-Monitor DPI V2 precision, strict safety guards, and a token-efficient MCP server.
+  An Antigravity-native,  Windows Computer Use engine written in pure Rust — featuring a glowing blue live HUD, Google Sans <code>ESC</code> kill-switch banner, Per-Monitor DPI V2 precision, strict safety guards, and a token-efficient MCP server.
 </h3>
 
 ---
