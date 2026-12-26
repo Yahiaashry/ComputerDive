@@ -1,8 +1,8 @@
 ---
 name: computerdive
 description: >-
-  Control the Windows desktop visually with Computerdive (Antigravity-native Computer Use):
-  glowing blue HUD frame + Google Sans ESC exit banner, DPI-aware screenshots,
+  Control the desktop (Windows, macOS, Linux) visually with Computerdive (Antigravity-native Computer Use):
+  glowing blue HUD frame + Google Sans ESC exit banner, DPI/Retina-aware screenshots,
   mouse/keyboard control, window management, and clipboard.
 ---
 

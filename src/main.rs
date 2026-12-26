@@ -30,6 +30,7 @@ fn main() -> ExitCode {
             let ctrl = ComputerController::new(ComputerdiveConfig::from_env());
             let payload = json!({
                 "engine": "rust",
+                "platform": computerdive::platform::platform_name(),
                 "version": VERSION,
                 "dpi_mode": ctrl.dpi_mode(),
                 "failsafe_enabled": ctrl.config().failsafe_enabled,
@@ -47,6 +48,7 @@ fn main() -> ExitCode {
         }
         "screenshot" => run_screenshot_cli(&args[1..]),
         "overlay" => run_overlay_cli(&args[1..]),
+        "__overlay-hud" => run_overlay_hud_helper(&args[1..]),
         "-h" | "--help" | "help" => {
             print_help();
             ExitCode::SUCCESS
@@ -181,13 +183,54 @@ fn run_overlay_cli(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn run_overlay_hud_helper(args: &[String]) -> ExitCode {
+    let mut left: i32 = 0;
+    let mut top: i32 = 0;
+    let mut width: i32 = 1920;
+    let mut height: i32 = 1080;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--left" => {
+                i += 1;
+                if let Some(v) = args.get(i).and_then(|s| s.parse().ok()) {
+                    left = v;
+                }
+            }
+            "--top" => {
+                i += 1;
+                if let Some(v) = args.get(i).and_then(|s| s.parse().ok()) {
+                    top = v;
+                }
+            }
+            "--width" => {
+                i += 1;
+                if let Some(v) = args.get(i).and_then(|s| s.parse().ok()) {
+                    width = v;
+                }
+            }
+            "--height" => {
+                i += 1;
+                if let Some(v) = args.get(i).and_then(|s| s.parse().ok()) {
+                    height = v;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    computerdive::overlay::run_overlay_hud_subprocess(left, top, width, height);
+    ExitCode::SUCCESS
+}
+
 fn print_help() {
     println!(
-        "computerdive {VERSION} (Rust) — Antigravity-native Windows Computer Use\n\n\
+        "computerdive {VERSION} (Rust) — Antigravity-native Cross-Platform Computer Use (Windows, macOS, Linux)\n\n\
          USAGE:\n\
            computerdive serve                 Run the MCP stdio server (default)\n\
-           computerdive check                 Inspect DPI mode, monitors, windows, and safety config\n\
-           computerdive screenshot [OPTIONS]  Capture a test screenshot to disk\n\n\
+           computerdive check                 Inspect platform, DPI mode, monitors, windows, and safety config\n\
+           computerdive screenshot [OPTIONS]  Capture a test screenshot to disk\n\
+           computerdive overlay [OPTIONS]     Preview the live blue HUD + Google Sans ESC banner\n\n\
          SCREENSHOT OPTIONS:\n\
            -o, --output <PATH>      Output path (default: computerdive_test.jpg)\n\
            -m, --monitor <INDEX>    Monitor index (1=primary, 0=all)\n\

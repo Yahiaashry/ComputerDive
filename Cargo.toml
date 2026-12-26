@@ -1,8 +1,8 @@
 [package]
 name = "computerdive"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
-description = "Antigravity-native Windows Computer Use MCP server and desktop control engine in Rust."
+description = "Antigravity-native cross-platform (Windows, macOS, Linux) Computer Use MCP server and desktop control engine in Rust."
 readme = "README.md"
 license = "MIT"
 homepage = "https://github.com/Yahiaashry/ComputerDive"
@@ -28,6 +28,9 @@ windows = { version = "0.58", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.13", default-features = false, features = ["randr", "xtest", "shape", "xfixes"] }
 
 [profile.release]
 opt-level = 3

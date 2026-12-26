@@ -4,14 +4,14 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Rust-1.80%2B-orange?logo=rust&logoColor=white" alt="Rust" />
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white" alt="Windows" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6" alt="Cross-Platform" />
   <img src="https://img.shields.io/badge/Antigravity-Native%20Plugin%20%26%20%2Fcomputerdive-3B82F6" alt="Antigravity Plugin" />
   <img src="https://img.shields.io/badge/Core-forbid(unsafe__code)-10B981" alt="Safe Core" />
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License" />
 </p>
 
 <h3 align="center">
-  An Antigravity-native Windows Computer Use engine written in pure Rust — featuring a glowing blue live HUD, Google Sans <code>ESC</code> kill-switch banner, Per-Monitor DPI V2 precision, strict safety guards, and a token-efficient MCP server.
+  An Antigravity-native cross-platform (Windows, macOS, Linux) Computer Use engine written in pure Rust — featuring a glowing blue live HUD, Google Sans <code>ESC</code> kill-switch banner, DPI/Retina precision, strict safety guards, and a token-efficient MCP server.
 </h3>
 
 ---
@@ -44,32 +44,36 @@ Pressing **`ESC`** at any instant immediately closes the overlay, releases any h
 | [`src/capture.rs`](src/capture.rs) | `#![forbid(unsafe_code)]` | Lanczos3 resizing, glowing blue cursor pointer + ring overlay, optional `0..1000` coordinate grid, 64-bit FNV-1a perceptual frame hash, JPEG/PNG base64 encoding. |
 | [`src/coordinates.rs`](src/coordinates.rs) | `#![forbid(unsafe_code)]` | Bidirectional DPI-aware coordinate mapping across `image` pixels, Gemini-native `0..1000` `normalized` space, `physical` OS pixels, and Win32 `0..65535` virtual-desktop space (including negative secondary monitor offsets). |
 | [`src/config.rs`](src/config.rs) | `#![forbid(unsafe_code)]` | Environment-driven runtime configuration with safe defaults and clamping. |
-| [`src/win32.rs`](src/win32.rs) | Isolated FFI + RAII `Drop` guards | Official Microsoft `windows` crate (`0.58`): Per-Monitor DPI Awareness V2, GDI `BitBlt` capture, hardware `SendInput` (mouse, scan-code hotkeys, `KEYEVENTF_UNICODE`), window management, UTF-16 clipboard. Zero leaked handles. |
-| [`src/overlay.rs`](src/overlay.rs) | Isolated FFI + RAII `Drop` guards | Click-through `UpdateLayeredWindow` HUD, embedded [`GoogleSans.ttf`](assets/fonts/GoogleSans.ttf) anti-aliased rendering via `fontdue`, animated blue edge glow, dual-ring click ripples, and 16ms `ESC` watcher. |
+| [`src/platform/windows.rs`](src/platform/windows.rs) | Isolated FFI + RAII `Drop` guards | Official Microsoft `windows` crate (`0.58`): Per-Monitor DPI V2, GDI `BitBlt` capture, hardware `SendInput` (mouse, scan-code hotkeys, `KEYEVENTF_UNICODE`), window management, UTF-16 clipboard. |
+| [`src/platform/macos.rs`](src/platform/macos.rs) | Isolated FFI + RAII `Drop` guards | Native CoreGraphics + CoreFoundation: Retina-aware `CGWindowListCreateImage` (with `screencapture` fallback), `CGEvent` mouse/drag/scroll/hotkeys/Unicode typing, `CGWindowListCopyWindowInfo` + System Events window control, `pbcopy`/`pbpaste` clipboard. |
+| [`src/platform/linux.rs`](src/platform/linux.rs) | `#![forbid(unsafe_code)]` | Pure-Rust `x11rb` (zero C dev libraries needed): XRandR multi-monitor, X11 `GetImage` capture (with Wayland `grim` fallback), XTest mouse/keyboard/dynamic Unicode keymap, EWMH window management, `xclip`/`xsel`/`wl-clipboard`. |
+| [`src/overlay.rs`](src/overlay.rs) | Cross-platform click-through HUD | Glowing blue border + embedded [`GoogleSans.ttf`](assets/fonts/GoogleSans.ttf) ESC banner + animated edge glow + click ripples + 16ms ESC watcher: Win32 `UpdateLayeredWindow` (Windows), AppKit borderless click-through `NSWindow` (macOS), and X11 32-bit ARGB + XShape empty input window (Linux). |
 
 ---
 
 ## Add `/computerdive` to Your Antigravity (Quick Start)
 
-Anyone on Windows 10/11 can install **ComputerDive** globally in Antigravity and use the `/computerdive` slash command in **every** workspace:
+Anyone on **Windows 10/11**, **macOS (Apple Silicon & Intel)**, or **Linux (X11 / XWayland / Wayland)** can install **ComputerDive** globally in Antigravity and use the `/computerdive` slash command in **every** workspace:
 
-### Prerequisites
-- **Windows 10 or 11** (64-bit)
-- **Rust toolchain** (`rustup` / `cargo`) + **Visual Studio 2022 C++ Build Tools** (MSVC `link.exe`)
-- **Google Antigravity**
-
-### 1-Command Global Install (Recommended)
-
+### Windows (PowerShell)
 ```powershell
 git clone https://github.com/Yahiaashry/ComputerDive.git
 cd ComputerDive
 .\scripts\install-global.ps1
 ```
+- **Prerequisites**: Rust toolchain (`rustup` / `cargo`) + Visual Studio 2022 C++ Build Tools (auto-detected by `build-release.ps1`).
+- **Uninstall**: `.\scripts\uninstall-global.ps1`
 
-What `install-global.ps1` does automatically:
-1. Compiles the optimized LTO release binary (`target\release\computerdive.exe`, auto-locating VS 2022 `vcvars64.bat` if needed).
-2. Copies the Antigravity plugin bundle (`plugin.json`, `logo.svg`, `skills/computerdive/SKILL.md`, `rules/AGENTS.md`) and the standalone `computerdive.exe` into `%USERPROFILE%\.gemini\config\plugins\computerdive\`.
-3. Generates a portable `mcp_config.json` wired to your machine's exact installed binary path.
+### macOS & Linux (Bash / Zsh)
+```bash
+git clone https://github.com/Yahiaashry/ComputerDive.git
+cd ComputerDive
+chmod +x scripts/*.sh
+./scripts/install-global.sh
+```
+- **macOS Prerequisites**: Rust toolchain + Xcode Command Line Tools (`xcode-select --install`). Grant **Screen Recording** and **Accessibility** permissions in *System Settings → Privacy & Security*.
+- **Linux Prerequisites**: Rust toolchain only (pure-Rust `x11rb` requires **zero** C X11 dev libraries to compile!). For clipboard support, install `xclip` or `xsel` (or `wl-clipboard` + `grim` on Wayland).
+- **Uninstall**: `./scripts/uninstall-global.sh`
 
 ### Use It in Antigravity
 1. Open **Antigravity → Plugins / Customizations** and confirm **Computerdive** is enabled (refresh or restart Antigravity once if it was just installed).
@@ -78,13 +82,8 @@ What `install-global.ps1` does automatically:
    /computerdive search Google Images for a cute cat photo and save it to my Downloads folder
    ```
    ```text
-   /computerdive open Notepad, type a quick checklist, and save it to my Desktop
+   /computerdive open a text editor, type a quick checklist, and save it to my Desktop
    ```
-
-### Uninstall Global Plugin
-```powershell
-.\scripts\uninstall-global.ps1
-```
 
 ---
 

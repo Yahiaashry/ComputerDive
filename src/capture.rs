@@ -13,7 +13,7 @@ use thiserror::Error;
 
 use crate::config::ImageFormat;
 use crate::coordinates::CaptureViewport;
-use crate::win32::{self, WindowInfo};
+use crate::platform::{self, WindowInfo};
 
 #[derive(Debug, Error)]
 pub enum CaptureError {
@@ -21,8 +21,8 @@ pub enum CaptureError {
     InvalidMonitor(usize, usize),
     #[error("invalid capture region: width and height must be positive")]
     InvalidRegion,
-    #[error("Win32 capture error: {0}")]
-    Win32(#[from] win32::Win32Error),
+    #[error("platform capture error: {0}")]
+    Platform(#[from] platform::PlatformError),
     #[error("failed to construct RGB image buffer")]
     ImageBuffer,
     #[error("image encoding error: {0}")]
@@ -92,7 +92,7 @@ pub fn capture_screen(
     draw_cursor: bool,
     show_grid: bool,
 ) -> Result<ScreenshotResult, CaptureError> {
-    win32::enable_dpi_awareness();
+    platform::enable_dpi_awareness();
 
     let (phys_left, phys_top, phys_width, phys_height) = if let Some((l, t, w, h)) = region {
         if w <= 0 || h <= 0 {
@@ -100,15 +100,15 @@ pub fn capture_screen(
         }
         (l, t, w, h)
     } else {
-        let monitors = win32::list_monitors();
+        let monitors = platform::list_monitors();
         let mon = monitors
             .get(monitor_index)
             .ok_or_else(|| CaptureError::InvalidMonitor(monitor_index, monitors.len().saturating_sub(1)))?;
         (mon.left, mon.top, mon.width, mon.height)
     };
 
-    let raw_rgb = win32::capture_region_rgb(phys_left, phys_top, phys_width, phys_height)?;
-    let mut img = RgbImage::from_raw(phys_width as u32, phys_height as u32, raw_rgb)
+    let captured = platform::capture_region_rgb(phys_left, phys_top, phys_width, phys_height)?;
+    let mut img = RgbImage::from_raw(captured.width, captured.height, captured.rgb)
         .ok_or(CaptureError::ImageBuffer)?;
 
     if max_width > 0 && img.width() > max_width {
@@ -127,7 +127,7 @@ pub fn capture_screen(
         image_height: img.height(),
     };
 
-    let cursor_physical = win32::get_cursor_position();
+    let cursor_physical = platform::get_cursor_position();
     let cursor_image = viewport.physical_to_image(cursor_physical.0, cursor_physical.1);
     let cursor_normalized = viewport.physical_to_normalized(cursor_physical.0, cursor_physical.1);
     let frame_hash = compute_frame_hash(&img);
@@ -163,7 +163,7 @@ pub fn capture_screen(
         cursor_physical,
         cursor_image,
         cursor_normalized,
-        active_window: win32::get_active_window_info(),
+        active_window: platform::get_active_window_info(),
         frame_hash,
     })
 }

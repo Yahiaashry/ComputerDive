@@ -60,9 +60,7 @@ impl McpServer {
         let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
 
         // JSON-RPC 2.0 notifications have no `id` and must not receive a response.
-        let Some(req_id) = id else {
-            return None;
-        };
+        let req_id = id?;
 
         let resp = match method {
             "initialize" => {
@@ -82,7 +80,7 @@ impl McpServer {
                             "name": "computerdive",
                             "version": VERSION
                         },
-                        "instructions": "Computerdive (Rust): Windows Computer Use with glowing blue HUD + Escape exit. Use action_batch and active_window_only to minimize tokens; call computerdive_overlay(action='stop') when finished."
+                        "instructions": "Computerdive (Rust): Cross-platform (Windows, macOS, Linux) Computer Use with glowing blue HUD + Escape exit. Use action_batch and active_window_only to minimize tokens; call computerdive_overlay(action='stop') when finished."
                     }
                 })
             }
@@ -177,6 +175,7 @@ impl McpServer {
         json!({
             "ok": true,
             "engine": "rust",
+            "platform": crate::platform::platform_name(),
             "version": VERSION,
             "dpi_mode": self.controller.dpi_mode(),
             "failsafe_enabled": cfg.failsafe_enabled,
@@ -470,7 +469,7 @@ pub fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "computerdive_clipboard",
-            "description": "Read or write Windows clipboard text.",
+            "description": "Read or write system clipboard text.",
             "inputSchema": {
                 "type": "object",
                 "required": ["action"],

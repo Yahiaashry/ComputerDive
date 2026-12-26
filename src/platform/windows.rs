@@ -1,5 +1,4 @@
 //! Isolated Win32 FFI layer using official `windows` crate with RAII resource guards.
-//! This is the ONLY module in the crate permitted to contain `unsafe` blocks.
 
 use std::ffi::c_void;
 use std::mem::size_of;
@@ -7,8 +6,6 @@ use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
-use thiserror::Error;
 use windows::Win32::Foundation::{GlobalFree, BOOL, HANDLE, HGLOBAL, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
@@ -25,12 +22,12 @@ use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
-    KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
+    GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
+    KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
     MAPVK_VK_TO_VSC, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN,
     MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE,
     MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL,
-    MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
+    MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY, VK_ESCAPE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowRect,
@@ -40,23 +37,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::coordinates::physical_to_win32_absolute;
+use crate::platform::{CapturedImage, MonitorInfo, PlatformError, WindowInfo};
 
 const CF_UNICODETEXT: u32 = 13;
 const WHEEL_DELTA: i32 = 120;
-
-#[derive(Debug, Error)]
-pub enum Win32Error {
-    #[error("SendInput injected {sent}/{expected} events (may be blocked by UIPI / elevated window)")]
-    SendInputPartial { sent: u32, expected: u32 },
-    #[error("unsupported mouse button/action: {0}/{1}")]
-    UnsupportedMouseButton(String, String),
-    #[error("unknown key name: {0:?}")]
-    UnknownKey(String),
-    #[error("GDI capture failed: {0}")]
-    CaptureFailed(String),
-    #[error("clipboard error: {0}")]
-    ClipboardFailed(String),
-}
 
 // ---------------------------------------------------------------------------
 // RAII Guards (guarantee zero leaked GDI/Clipboard/Memory handles)
@@ -153,20 +137,14 @@ pub fn enable_dpi_awareness() -> &'static str {
     })
 }
 
+pub fn is_escape_key_down() -> bool {
+    // SAFETY: Pure keyboard state query.
+    (unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE.0)) } as u16 & 0x8000) != 0
+}
+
 // ---------------------------------------------------------------------------
 // Virtual Desktop, Monitors, Cursor
 // ---------------------------------------------------------------------------
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MonitorInfo {
-    pub index: usize,
-    pub left: i32,
-    pub top: i32,
-    pub width: i32,
-    pub height: i32,
-    pub is_primary: bool,
-    pub is_virtual_desktop: bool,
-}
-
 pub fn get_virtual_screen_rect() -> (i32, i32, i32, i32) {
     // SAFETY: Pure query of system metrics.
     unsafe {
@@ -258,9 +236,14 @@ pub fn list_monitors() -> Vec<MonitorInfo> {
 // ---------------------------------------------------------------------------
 // GDI Screen Capture (RAII-guarded, zero leaks, top-down RGB)
 // ---------------------------------------------------------------------------
-pub fn capture_region_rgb(left: i32, top: i32, width: i32, height: i32) -> Result<Vec<u8>, Win32Error> {
+pub fn capture_region_rgb(
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+) -> Result<CapturedImage, PlatformError> {
     if width <= 0 || height <= 0 {
-        return Err(Win32Error::CaptureFailed(format!(
+        return Err(PlatformError::CaptureFailed(format!(
             "invalid capture dimensions {width}x{height}"
         )));
     }
@@ -269,22 +252,22 @@ pub fn capture_region_rgb(left: i32, top: i32, width: i32, height: i32) -> Resul
     // SAFETY: All handles are wrapped in RAII drop guards immediately after creation.
     let screen_dc = ScreenDc(unsafe { GetDC(HWND::default()) });
     if screen_dc.0.is_invalid() {
-        return Err(Win32Error::CaptureFailed("GetDC(desktop) failed".into()));
+        return Err(PlatformError::CaptureFailed("GetDC(desktop) failed".into()));
     }
 
     let mem_dc = MemDc(unsafe { CreateCompatibleDC(screen_dc.0) });
     if mem_dc.0.is_invalid() {
-        return Err(Win32Error::CaptureFailed("CreateCompatibleDC failed".into()));
+        return Err(PlatformError::CaptureFailed("CreateCompatibleDC failed".into()));
     }
 
     let bitmap = OwnedBitmap(unsafe { CreateCompatibleBitmap(screen_dc.0, width, height) });
     if bitmap.0.is_invalid() {
-        return Err(Win32Error::CaptureFailed("CreateCompatibleBitmap failed".into()));
+        return Err(PlatformError::CaptureFailed("CreateCompatibleBitmap failed".into()));
     }
 
     let prev = unsafe { SelectObject(mem_dc.0, HGDIOBJ(bitmap.0 .0)) };
     if prev.is_invalid() {
-        return Err(Win32Error::CaptureFailed("SelectObject failed".into()));
+        return Err(PlatformError::CaptureFailed("SelectObject failed".into()));
     }
     let _selected = SelectedObject { dc: mem_dc.0, prev };
 
@@ -302,7 +285,7 @@ pub fn capture_region_rgb(left: i32, top: i32, width: i32, height: i32) -> Resul
         )
     };
     if blt_ok.is_err() {
-        return Err(Win32Error::CaptureFailed("BitBlt failed".into()));
+        return Err(PlatformError::CaptureFailed("BitBlt failed".into()));
     }
 
     let mut bmi = BITMAPINFO {
@@ -320,7 +303,7 @@ pub fn capture_region_rgb(left: i32, top: i32, width: i32, height: i32) -> Resul
 
     let pixel_count = (width as usize)
         .checked_mul(height as usize)
-        .ok_or_else(|| Win32Error::CaptureFailed("capture size overflow".into()))?;
+        .ok_or_else(|| PlatformError::CaptureFailed("capture size overflow".into()))?;
     let mut bgra = vec![0u8; pixel_count * 4];
 
     let lines = unsafe {
@@ -335,7 +318,9 @@ pub fn capture_region_rgb(left: i32, top: i32, width: i32, height: i32) -> Resul
         )
     };
     if lines == 0 {
-        return Err(Win32Error::CaptureFailed("GetDIBits returned 0 scanlines".into()));
+        return Err(PlatformError::CaptureFailed(
+            "GetDIBits returned 0 scanlines".into(),
+        ));
     }
 
     // Convert BGRA -> RGB in safe Rust
@@ -345,13 +330,17 @@ pub fn capture_region_rgb(left: i32, top: i32, width: i32, height: i32) -> Resul
         rgb.push(px[1]); // G
         rgb.push(px[0]); // B
     }
-    Ok(rgb)
+    Ok(CapturedImage {
+        rgb,
+        width: width as u32,
+        height: height as u32,
+    })
 }
 
 // ---------------------------------------------------------------------------
 // Hardware SendInput: Mouse & Keyboard
 // ---------------------------------------------------------------------------
-fn send_inputs(inputs: &[INPUT]) -> Result<(), Win32Error> {
+fn send_inputs(inputs: &[INPUT]) -> Result<(), PlatformError> {
     if inputs.is_empty() {
         return Ok(());
     }
@@ -359,12 +348,12 @@ fn send_inputs(inputs: &[INPUT]) -> Result<(), Win32Error> {
     let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
     let expected = inputs.len() as u32;
     if sent != expected {
-        return Err(Win32Error::SendInputPartial { sent, expected });
+        return Err(PlatformError::InputPartial { sent, expected });
     }
     Ok(())
 }
 
-pub fn mouse_move_physical(phys_x: i32, phys_y: i32) -> Result<(), Win32Error> {
+pub fn mouse_move_physical(phys_x: i32, phys_y: i32) -> Result<(), PlatformError> {
     let (v_left, v_top, v_width, v_height) = get_virtual_screen_rect();
     let (abs_x, abs_y) =
         physical_to_win32_absolute(phys_x, phys_y, v_left, v_top, v_width, v_height);
@@ -385,7 +374,7 @@ pub fn mouse_move_physical(phys_x: i32, phys_y: i32) -> Result<(), Win32Error> {
     send_inputs(&[inp])
 }
 
-pub fn mouse_button(button: &str, action: &str) -> Result<(), Win32Error> {
+pub fn mouse_button(button: &str, action: &str) -> Result<(), PlatformError> {
     let flags: MOUSE_EVENT_FLAGS = match (
         button.to_ascii_lowercase().as_str(),
         action.to_ascii_lowercase().as_str(),
@@ -397,7 +386,7 @@ pub fn mouse_button(button: &str, action: &str) -> Result<(), Win32Error> {
         ("middle", "down") => MOUSEEVENTF_MIDDLEDOWN,
         ("middle", "up") => MOUSEEVENTF_MIDDLEUP,
         _ => {
-            return Err(Win32Error::UnsupportedMouseButton(
+            return Err(PlatformError::UnsupportedMouseButton(
                 button.to_string(),
                 action.to_string(),
             ))
@@ -425,7 +414,7 @@ pub fn mouse_click_physical(
     phys_y: i32,
     button: &str,
     clicks: u32,
-) -> Result<(), Win32Error> {
+) -> Result<(), PlatformError> {
     mouse_move_physical(phys_x, phys_y)?;
     thread::sleep(Duration::from_millis(20));
     let count = clicks.max(1);
@@ -490,7 +479,7 @@ pub fn mouse_scroll(
     delta_y: i32,
     delta_x: i32,
     phys_pos: Option<(i32, i32)>,
-) -> Result<(), Win32Error> {
+) -> Result<(), PlatformError> {
     if let Some((px, py)) = phys_pos {
         mouse_move_physical(px, py)?;
         thread::sleep(Duration::from_millis(20));
@@ -534,7 +523,7 @@ pub fn mouse_scroll(
 // ---------------------------------------------------------------------------
 // Keyboard Virtual Keys & Unicode Input
 // ---------------------------------------------------------------------------
-pub fn resolve_vk(key: &str) -> Result<u16, Win32Error> {
+pub fn resolve_vk(key: &str) -> Result<u16, PlatformError> {
     let norm: String = key
         .trim()
         .to_ascii_lowercase()
@@ -552,9 +541,9 @@ pub fn resolve_vk(key: &str) -> Result<u16, Win32Error> {
         "ctrl" | "control" => 0x11,
         "lctrl" => 0xA2,
         "rctrl" => 0xA3,
-        "alt" | "menu" => 0x12,
-        "lalt" => 0xA4,
-        "ralt" => 0xA5,
+        "alt" | "menu" | "option" | "opt" => 0x12,
+        "lalt" | "loption" => 0xA4,
+        "ralt" | "roption" => 0xA5,
         "pause" => 0x13,
         "capslock" | "caps" => 0x14,
         "escape" | "esc" => 0x1B,
@@ -571,7 +560,7 @@ pub fn resolve_vk(key: &str) -> Result<u16, Win32Error> {
         "insert" | "ins" => 0x2D,
         "delete" | "del" => 0x2E,
         "win" | "lwin" | "meta" | "super" | "cmd" | "command" => 0x5B,
-        "rwin" => 0x5C,
+        "rwin" | "rcmd" | "rcommand" => 0x5C,
         "apps" => 0x5D,
         "numlock" => 0x90,
         "scrolllock" => 0x91,
@@ -598,11 +587,11 @@ pub fn resolve_vk(key: &str) -> Result<u16, Win32Error> {
         s if s.starts_with('f') && s.len() >= 2 => {
             let num: u16 = s[1..]
                 .parse()
-                .map_err(|_| Win32Error::UnknownKey(key.to_string()))?;
+                .map_err(|_| PlatformError::UnknownKey(key.to_string()))?;
             if (1..=24).contains(&num) {
                 0x6F + num
             } else {
-                return Err(Win32Error::UnknownKey(key.to_string()));
+                return Err(PlatformError::UnknownKey(key.to_string()));
             }
         }
         s if s.len() == 1 => {
@@ -612,12 +601,16 @@ pub fn resolve_vk(key: &str) -> Result<u16, Win32Error> {
             } else if b.is_ascii_lowercase() {
                 u16::from(b.to_ascii_uppercase())
             } else {
-                return Err(Win32Error::UnknownKey(key.to_string()));
+                return Err(PlatformError::UnknownKey(key.to_string()));
             }
         }
-        _ => return Err(Win32Error::UnknownKey(key.to_string())),
+        _ => return Err(PlatformError::UnknownKey(key.to_string())),
     };
     Ok(vk)
+}
+
+pub fn resolve_key(key: &str) -> Result<u32, PlatformError> {
+    resolve_vk(key).map(u32::from)
 }
 
 fn is_extended_vk(vk: u16) -> bool {
@@ -651,17 +644,17 @@ fn key_event(vk: u16, key_up: bool) -> INPUT {
     }
 }
 
-pub fn key_down(key: &str) -> Result<(), Win32Error> {
+pub fn key_down(key: &str) -> Result<(), PlatformError> {
     let vk = resolve_vk(key)?;
     send_inputs(&[key_event(vk, false)])
 }
 
-pub fn key_up(key: &str) -> Result<(), Win32Error> {
+pub fn key_up(key: &str) -> Result<(), PlatformError> {
     let vk = resolve_vk(key)?;
     send_inputs(&[key_event(vk, true)])
 }
 
-pub fn press_key(key: &str, presses: u32, interval_ms: u64) -> Result<(), Win32Error> {
+pub fn press_key(key: &str, presses: u32, interval_ms: u64) -> Result<(), PlatformError> {
     let vk = resolve_vk(key)?;
     let count = presses.max(1);
     for i in 0..count {
@@ -673,7 +666,7 @@ pub fn press_key(key: &str, presses: u32, interval_ms: u64) -> Result<(), Win32E
     Ok(())
 }
 
-pub fn press_hotkey(keys: &[String]) -> Result<(), Win32Error> {
+pub fn press_hotkey(keys: &[String]) -> Result<(), PlatformError> {
     let mut vks = Vec::with_capacity(keys.len());
     for k in keys {
         vks.push(resolve_vk(k)?);
@@ -685,7 +678,7 @@ pub fn press_hotkey(keys: &[String]) -> Result<(), Win32Error> {
     send_inputs(&ups)
 }
 
-pub fn type_unicode_text(text: &str, interval_ms: u64) -> Result<(), Win32Error> {
+pub fn type_unicode_text(text: &str, interval_ms: u64) -> Result<(), PlatformError> {
     for ch in text.chars() {
         if ch == '\r' {
             continue;
@@ -736,19 +729,6 @@ pub fn type_unicode_text(text: &str, interval_ms: u64) -> Result<(), Win32Error>
 // ---------------------------------------------------------------------------
 // Window Management
 // ---------------------------------------------------------------------------
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WindowInfo {
-    pub hwnd: isize,
-    pub title: String,
-    pub pid: u32,
-    pub left: i32,
-    pub top: i32,
-    pub width: i32,
-    pub height: i32,
-    pub is_minimized: bool,
-    pub is_foreground: bool,
-}
-
 fn get_window_title(hwnd: HWND) -> String {
     // SAFETY: Standard Win32 window title query.
     let len = unsafe { GetWindowTextLengthW(hwnd) };
@@ -886,7 +866,7 @@ pub fn restore_window(hwnd_val: isize) -> bool {
 // ---------------------------------------------------------------------------
 // Clipboard (RAII-guarded UTF-16 Unicode text)
 // ---------------------------------------------------------------------------
-fn open_clipboard_retry() -> Result<ClipboardGuard, Win32Error> {
+fn open_clipboard_retry() -> Result<ClipboardGuard, PlatformError> {
     for _ in 0..10 {
         // SAFETY: Opening clipboard for current task.
         if unsafe { OpenClipboard(HWND::default()).is_ok() } {
@@ -894,26 +874,26 @@ fn open_clipboard_retry() -> Result<ClipboardGuard, Win32Error> {
         }
         thread::sleep(Duration::from_millis(20));
     }
-    Err(Win32Error::ClipboardFailed(
+    Err(PlatformError::ClipboardFailed(
         "could not open Windows clipboard (locked by another process)".into(),
     ))
 }
 
-pub fn get_clipboard_text() -> Result<String, Win32Error> {
+pub fn get_clipboard_text() -> Result<String, PlatformError> {
     let _guard = open_clipboard_retry()?;
     // SAFETY: Clipboard is open and guarded by `_guard`.
     if unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT).is_err() } {
         return Ok(String::new());
     }
     let handle = unsafe { GetClipboardData(CF_UNICODETEXT) }
-        .map_err(|_| Win32Error::ClipboardFailed("GetClipboardData failed".into()))?;
+        .map_err(|_| PlatformError::ClipboardFailed("GetClipboardData failed".into()))?;
     if handle.0.is_null() {
         return Ok(String::new());
     }
     let hmem = HGLOBAL(handle.0);
     let ptr = unsafe { GlobalLock(hmem) };
     if ptr.is_null() {
-        return Err(Win32Error::ClipboardFailed("GlobalLock failed".into()));
+        return Err(PlatformError::ClipboardFailed("GlobalLock failed".into()));
     }
     let _lock = GlobalLockGuard { hmem };
 
@@ -933,24 +913,24 @@ pub fn get_clipboard_text() -> Result<String, Win32Error> {
     Ok(String::from_utf16_lossy(slice))
 }
 
-pub fn set_clipboard_text(text: &str) -> Result<(), Win32Error> {
+pub fn set_clipboard_text(text: &str) -> Result<(), PlatformError> {
     let utf16: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
     let byte_len = utf16.len() * size_of::<u16>();
 
     let _guard = open_clipboard_retry()?;
     // SAFETY: Clipboard is open and guarded by `_guard`.
     unsafe { EmptyClipboard() }
-        .map_err(|_| Win32Error::ClipboardFailed("EmptyClipboard failed".into()))?;
+        .map_err(|_| PlatformError::ClipboardFailed("EmptyClipboard failed".into()))?;
 
     let hmem = unsafe { GlobalAlloc(GMEM_MOVEABLE, byte_len) }
-        .map_err(|_| Win32Error::ClipboardFailed("GlobalAlloc failed".into()))?;
+        .map_err(|_| PlatformError::ClipboardFailed("GlobalAlloc failed".into()))?;
 
     let ptr = unsafe { GlobalLock(hmem) };
     if ptr.is_null() {
         unsafe {
             let _ = GlobalFree(hmem);
         }
-        return Err(Win32Error::ClipboardFailed("GlobalLock failed".into()));
+        return Err(PlatformError::ClipboardFailed("GlobalLock failed".into()));
     }
     unsafe {
         std::ptr::copy_nonoverlapping(utf16.as_ptr(), ptr as *mut u16, utf16.len());
@@ -962,7 +942,7 @@ pub fn set_clipboard_text(text: &str) -> Result<(), Win32Error> {
         unsafe {
             let _ = GlobalFree(hmem);
         }
-        return Err(Win32Error::ClipboardFailed("SetClipboardData failed".into()));
+        return Err(PlatformError::ClipboardFailed("SetClipboardData failed".into()));
     }
     Ok(())
 }

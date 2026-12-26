@@ -1,8 +1,8 @@
 {
   "name": "computerdive",
   "displayName": "Computerdive",
-  "version": "0.2.0",
-  "description": "Antigravity-native Windows Computer Use written in Rust: glowing blue HUD with Google Sans ESC banner, DPI-aware screenshots, hardware SendInput mouse & Unicode keyboard control, token-efficient MCP, and strict safety guards.",
+  "version": "0.3.0",
+  "description": "Antigravity-native cross-platform (Windows, macOS, Linux) Computer Use written in Rust: glowing blue HUD with Google Sans ESC banner, DPI/Retina-aware screenshots, native mouse & Unicode keyboard control, window management, clipboard, token-efficient MCP, and strict safety guards.",
   "author": {
     "name": "Yahia Ashry",
     "url": "https://github.com/Yahiaashry"

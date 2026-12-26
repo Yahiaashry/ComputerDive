@@ -11,8 +11,8 @@ use crate::capture::{capture_screen, CaptureError, ScreenshotResult};
 use crate::config::{ComputerdiveConfig, ImageFormat};
 use crate::coordinates::{CaptureViewport, CoordinateError, CoordinateSpace};
 use crate::overlay::OverlayHandle;
+use crate::platform::{self, MonitorInfo, PlatformError, WindowInfo};
 use crate::safety::{SafetyError, SafetyGuard};
-use crate::win32::{self, MonitorInfo, Win32Error, WindowInfo};
 
 #[derive(Debug, Error)]
 pub enum ControllerError {
@@ -23,7 +23,7 @@ pub enum ControllerError {
     #[error(transparent)]
     Capture(#[from] CaptureError),
     #[error(transparent)]
-    Win32(#[from] Win32Error),
+    Platform(#[from] PlatformError),
     #[error("{0}")]
     InvalidInput(String),
 }
@@ -133,7 +133,7 @@ pub struct ComputerController {
 
 impl ComputerController {
     pub fn new(config: ComputerdiveConfig) -> Self {
-        let dpi_mode = win32::enable_dpi_awareness();
+        let dpi_mode = platform::enable_dpi_awareness();
         Self {
             safety: SafetyGuard::new(config),
             dpi_mode,
@@ -216,7 +216,7 @@ impl ComputerController {
         if let Some(vp) = self.last_viewport {
             return vp;
         }
-        let monitors = win32::list_monitors();
+        let monitors = platform::list_monitors();
         let mon = monitors
             .get(1)
             .or_else(|| monitors.first())
@@ -302,7 +302,7 @@ impl ComputerController {
                 ))
             }
         } else if active_window_only {
-            win32::get_active_window_info().and_then(|w| {
+            platform::get_active_window_info().and_then(|w| {
                 if w.width > 32 && w.height > 32 && !w.is_minimized {
                     Some((w.left, w.top, w.width, w.height))
                 } else {
@@ -407,7 +407,11 @@ impl ComputerController {
     // ------------------------------------------------------------------
     // Mouse
     // ------------------------------------------------------------------
-    fn validate_mouse_params(&mut self, p: &MouseParams) -> Result<(Option<(i32, i32)>, Option<(i32, i32)>), ControllerError> {
+    #[allow(clippy::type_complexity)]
+    fn validate_mouse_params(
+        &mut self,
+        p: &MouseParams,
+    ) -> Result<(Option<(i32, i32)>, Option<(i32, i32)>), ControllerError> {
         let act = p.action.trim().to_ascii_lowercase();
         let valid_actions = [
             "move",
@@ -439,7 +443,7 @@ impl ComputerController {
         }
         if let Some(ref keys) = p.keys {
             for k in keys {
-                win32::resolve_vk(k)?;
+                platform::resolve_key(k)?;
             }
         }
 
@@ -497,7 +501,7 @@ impl ComputerController {
         if !dry_run {
             // Press OpenAI-style modifier keys (e.g. Shift+click) before mouse action
             for k in &mod_keys {
-                win32::key_down(k)?;
+                platform::key_down(k)?;
             }
             let exec_res: Result<(), ControllerError> = (|| {
                 match act.as_str() {
@@ -505,63 +509,63 @@ impl ComputerController {
                         let (px, py) = phys_xy.ok_or_else(|| {
                             ControllerError::InvalidInput("mouse move requires x and y".into())
                         })?;
-                        win32::mouse_move_physical(px, py)?;
+                        platform::mouse_move_physical(px, py)?;
                         if let Some(ref ov) = self.overlay {
                             ov.notify_cursor(px, py, false);
                         }
                     }
                     "click" | "left_click" => {
-                        let (px, py) = phys_xy.unwrap_or_else(win32::get_cursor_position);
+                        let (px, py) = phys_xy.unwrap_or_else(platform::get_cursor_position);
                         if let Some(ref ov) = self.overlay {
                             ov.notify_cursor(px, py, true);
                         }
-                        win32::mouse_click_physical(px, py, &btn, 1)?;
+                        platform::mouse_click_physical(px, py, &btn, 1)?;
                     }
                     "double_click" => {
-                        let (px, py) = phys_xy.unwrap_or_else(win32::get_cursor_position);
+                        let (px, py) = phys_xy.unwrap_or_else(platform::get_cursor_position);
                         if let Some(ref ov) = self.overlay {
                             ov.notify_cursor(px, py, true);
                         }
-                        win32::mouse_click_physical(px, py, &btn, 2)?;
+                        platform::mouse_click_physical(px, py, &btn, 2)?;
                     }
                     "triple_click" => {
-                        let (px, py) = phys_xy.unwrap_or_else(win32::get_cursor_position);
+                        let (px, py) = phys_xy.unwrap_or_else(platform::get_cursor_position);
                         if let Some(ref ov) = self.overlay {
                             ov.notify_cursor(px, py, true);
                         }
-                        win32::mouse_click_physical(px, py, &btn, 3)?;
+                        platform::mouse_click_physical(px, py, &btn, 3)?;
                     }
                     "right_click" => {
-                        let (px, py) = phys_xy.unwrap_or_else(win32::get_cursor_position);
+                        let (px, py) = phys_xy.unwrap_or_else(platform::get_cursor_position);
                         if let Some(ref ov) = self.overlay {
                             ov.notify_cursor(px, py, true);
                         }
-                        win32::mouse_click_physical(px, py, "right", 1)?;
+                        platform::mouse_click_physical(px, py, "right", 1)?;
                     }
                     "middle_click" => {
-                        let (px, py) = phys_xy.unwrap_or_else(win32::get_cursor_position);
+                        let (px, py) = phys_xy.unwrap_or_else(platform::get_cursor_position);
                         if let Some(ref ov) = self.overlay {
                             ov.notify_cursor(px, py, true);
                         }
-                        win32::mouse_click_physical(px, py, "middle", 1)?;
+                        platform::mouse_click_physical(px, py, "middle", 1)?;
                     }
                     "down" => {
                         if let Some((px, py)) = phys_xy {
-                            win32::mouse_move_physical(px, py)?;
+                            platform::mouse_move_physical(px, py)?;
                             if let Some(ref ov) = self.overlay {
                                 ov.notify_cursor(px, py, true);
                             }
                         }
-                        win32::mouse_button(&btn, "down")?;
+                        platform::mouse_button(&btn, "down")?;
                     }
                     "up" => {
                         if let Some((px, py)) = phys_xy {
-                            win32::mouse_move_physical(px, py)?;
+                            platform::mouse_move_physical(px, py)?;
                             if let Some(ref ov) = self.overlay {
                                 ov.notify_cursor(px, py, false);
                             }
                         }
-                        win32::mouse_button(&btn, "up")?;
+                        platform::mouse_button(&btn, "up")?;
                     }
                     "drag" => {
                         let (sx, sy) = phys_xy.ok_or_else(|| {
@@ -573,14 +577,14 @@ impl ComputerController {
                         let failsafe_enabled = self.safety.config().failsafe_enabled;
                         let corner_px = self.safety.config().failsafe_corner_px;
                         let overlay_ref = self.overlay.as_ref();
-                        win32::mouse_drag_physical(sx, sy, ex, ey, &btn, params.duration, || {
+                        platform::mouse_drag_physical(sx, sy, ex, ey, &btn, params.duration, || {
                             if let Some(ov) = overlay_ref {
                                 if ov.is_escaped() {
                                     return Err("User pressed Escape to leave Computerdive".into());
                                 }
                             }
                             if failsafe_enabled {
-                                let (cx, cy) = win32::get_cursor_position();
+                                let (cx, cy) = platform::get_cursor_position();
                                 if cx >= 0 && cx <= corner_px && cy >= 0 && cy <= corner_px {
                                     return Err(format!(
                                         "Computerdive failsafe triggered mid-drag at ({cx}, {cy})"
@@ -592,7 +596,7 @@ impl ComputerController {
                         .map_err(ControllerError::InvalidInput)?;
                     }
                     "scroll" => {
-                        win32::mouse_scroll(params.scroll_y, params.scroll_x, phys_xy)?;
+                        platform::mouse_scroll(params.scroll_y, params.scroll_x, phys_xy)?;
                     }
                     _ => {
                         return Err(ControllerError::InvalidInput(format!(
@@ -605,12 +609,12 @@ impl ComputerController {
             })();
             // Always release modifier keys in reverse order, even if the mouse action failed
             for k in mod_keys.iter().rev() {
-                let _ = win32::key_up(k);
+                let _ = platform::key_up(k);
             }
             exec_res?;
         }
 
-        let final_pos = phys_xy.unwrap_or_else(win32::get_cursor_position);
+        let final_pos = phys_xy.unwrap_or_else(platform::get_cursor_position);
         let mut info = json!({
             "ok": true,
             "action": act,
@@ -661,7 +665,7 @@ impl ComputerController {
                 let key = p.key.as_deref().ok_or_else(|| {
                     ControllerError::InvalidInput(format!("keyboard {act} requires 'key'"))
                 })?;
-                win32::resolve_vk(key)?;
+                platform::resolve_key(key)?;
                 Ok(None)
             }
             "hotkey" => {
@@ -709,27 +713,27 @@ impl ComputerController {
             match act.as_str() {
                 "type" => {
                     if let Some(ref text) = params.text {
-                        win32::type_unicode_text(text, interval_ms)?;
+                        platform::type_unicode_text(text, interval_ms)?;
                     }
                 }
                 "press" => {
                     if let Some(ref key) = params.key {
-                        win32::press_key(key, params.presses.clamp(1, 50), interval_ms)?;
+                        platform::press_key(key, params.presses.clamp(1, 50), interval_ms)?;
                     }
                 }
                 "hotkey" => {
                     if let Some(ref chord) = validated_chord {
-                        win32::press_hotkey(chord)?;
+                        platform::press_hotkey(chord)?;
                     }
                 }
                 "key_down" => {
                     if let Some(ref key) = params.key {
-                        win32::key_down(key)?;
+                        platform::key_down(key)?;
                     }
                 }
                 "key_up" => {
                     if let Some(ref key) = params.key {
-                        win32::key_up(key)?;
+                        platform::key_up(key)?;
                     }
                 }
                 _ => {}
@@ -981,15 +985,15 @@ impl ComputerController {
     // Displays, Windows, Clipboard
     // ------------------------------------------------------------------
     pub fn list_monitors(&self) -> Vec<MonitorInfo> {
-        win32::list_monitors()
+        platform::list_monitors()
     }
 
     pub fn list_windows(&self, title_filter: Option<&str>) -> Vec<WindowInfo> {
-        win32::list_visible_windows(title_filter)
+        platform::list_visible_windows(title_filter)
     }
 
     pub fn get_active_window(&self) -> Option<WindowInfo> {
-        win32::get_active_window_info()
+        platform::get_active_window_info()
     }
 
     pub fn window_action(
@@ -1004,7 +1008,7 @@ impl ComputerController {
 
         if target_hwnd.is_none() {
             if let Some(needle) = title_contains {
-                let matches = win32::list_visible_windows(Some(needle));
+                let matches = platform::list_visible_windows(Some(needle));
                 if let Some(first) = matches.first() {
                     target_hwnd = Some(first.hwnd);
                     matched_title = Some(first.title.clone());
@@ -1026,10 +1030,10 @@ impl ComputerController {
             true
         } else {
             match act.as_str() {
-                "focus" => win32::focus_window(hwnd_val),
-                "minimize" => win32::minimize_window(hwnd_val),
-                "maximize" => win32::maximize_window(hwnd_val),
-                "restore" => win32::restore_window(hwnd_val),
+                "focus" => platform::focus_window(hwnd_val),
+                "minimize" => platform::minimize_window(hwnd_val),
+                "maximize" => platform::maximize_window(hwnd_val),
+                "restore" => platform::restore_window(hwnd_val),
                 _ => {
                     return Err(ControllerError::InvalidInput(format!(
                         "unsupported window action {action:?}"
@@ -1050,7 +1054,7 @@ impl ComputerController {
     }
 
     pub fn clipboard_read(&self) -> Result<Value, ControllerError> {
-        let text = win32::get_clipboard_text()?;
+        let text = platform::get_clipboard_text()?;
         Ok(json!({
             "ok": true,
             "length": text.chars().count(),
@@ -1066,7 +1070,7 @@ impl ComputerController {
         }
         let dry_run = self.safety.config().dry_run;
         if !dry_run {
-            win32::set_clipboard_text(text)?;
+            platform::set_clipboard_text(text)?;
         }
         let info = json!({
             "ok": true,

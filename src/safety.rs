@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use thiserror::Error;
 
 use crate::config::ComputerdiveConfig;
-use crate::win32;
+use crate::platform;
 
 #[derive(Debug, Error)]
 pub enum SafetyError {
@@ -77,7 +77,7 @@ impl SafetyGuard {
 
     /// Live failsafe check against the OS cursor position.
     pub fn check_failsafe(&self) -> Result<(), SafetyError> {
-        self.check_failsafe_at(win32::get_cursor_position())
+        self.check_failsafe_at(platform::get_cursor_position())
     }
 
     /// Rolling 60-second rate limiter to prevent runaway agent loops.
@@ -111,7 +111,7 @@ impl SafetyGuard {
 
         let mut normalized: HashSet<String> = HashSet::with_capacity(keys.len());
         for key in keys {
-            win32::resolve_vk(key).map_err(|e| SafetyError::InvalidKey(e.to_string()))?;
+            platform::resolve_key(key).map_err(|e| SafetyError::InvalidKey(e.to_string()))?;
             let k = canonical_key_group(key);
             normalized.insert(k);
         }
@@ -129,7 +129,13 @@ impl SafetyGuard {
             if normalized.contains("win") && normalized.contains("l") {
                 return Err(SafetyError::BlockedHotkey {
                     keys: keys.to_vec(),
-                    reason: "Win+L locks the Windows session",
+                    reason: "Win/Super+L locks the desktop session",
+                });
+            }
+            if normalized.contains("ctrl") && normalized.contains("win") && normalized.contains("q") {
+                return Err(SafetyError::BlockedHotkey {
+                    keys: keys.to_vec(),
+                    reason: "Ctrl+Cmd+Q locks the macOS session",
                 });
             }
             if normalized.contains("alt") && normalized.contains("f4") {
@@ -200,9 +206,9 @@ fn canonical_key_group(key: &str) -> String {
         .collect();
     match norm.as_str() {
         "control" | "lctrl" | "rctrl" => "ctrl".into(),
-        "menu" | "lalt" | "ralt" => "alt".into(),
+        "menu" | "lalt" | "ralt" | "option" | "opt" | "loption" | "roption" => "alt".into(),
         "lshift" | "rshift" => "shift".into(),
-        "lwin" | "rwin" | "meta" | "super" | "cmd" | "command" => "win".into(),
+        "lwin" | "rwin" | "meta" | "super" | "cmd" | "command" | "rcmd" | "rcommand" => "win".into(),
         "del" => "delete".into(),
         other => other.into(),
     }

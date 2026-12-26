@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows (x86_64-pc-windows-msvc)
+            os: windows-latest
+          - name: Linux (x86_64-unknown-linux-gnu + Xvfb)
+            os: ubuntu-latest
+          - name: macOS (aarch64-apple-darwin)
+            os: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Install Linux Xvfb & clipboard tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xclip
+
+      - name: Clippy lint check
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run integration tests (Windows / macOS)
+        if: runner.os != 'Linux'
+        run: cargo test -- --nocapture
+
+      - name: Run integration tests under Xvfb (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x720x24" cargo test -- --nocapture
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Smoke test CLI check
+        if: runner.os != 'Linux'
+        run: ./target/release/computerdive check
+
+      - name: Smoke test CLI check under Xvfb (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x720x24" ./target/release/computerdive check
