@@ -1,30 +1,53 @@
 <p align="center">
-  <img src="docs/images/banner.jpg" alt="ComputerDive — Antigravity-Native Windows Computer Use in Rust" width="100%" />
+  <img src="docs/images/banner.jpg" alt="ComputerDive — Cross-Platform Antigravity-Native Computer Use in Rust" width="100%" />
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Rust-1.80%2B-orange?logo=rust&logoColor=white" alt="Rust" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6" alt="Cross-Platform" />
+  <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-0078D6" alt="Windows | macOS | Linux" />
   <img src="https://img.shields.io/badge/Antigravity-Native%20Plugin%20%26%20%2Fcomputerdive-3B82F6" alt="Antigravity Plugin" />
   <img src="https://img.shields.io/badge/Core-forbid(unsafe__code)-10B981" alt="Safe Core" />
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License" />
 </p>
 
 <h3 align="center">
-  An Antigravity-native cross-platform (Windows, macOS, Linux) Computer Use engine written in pure Rust — featuring a glowing blue live HUD, Google Sans <code>ESC</code> kill-switch banner, DPI/Retina precision, strict safety guards, and a token-efficient MCP server.
+  A cross-platform, Antigravity-native Computer Use engine written in Rust for <strong>Windows</strong>, <strong>macOS</strong>, and <strong>Linux</strong> — featuring a live glowing blue HUD, anti-aliased Google Sans <code>ESC</code> kill-switch banner, DPI/Retina-accurate control, strict safety guards, and a token-efficient MCP server.
 </h3>
+
+---
+
+## Overview
+
+**ComputerDive** gives AI agents direct, reliable visual control over desktop operating systems through a single lightweight Rust binary and a lean JSON-RPC 2.0 MCP server. Every OS backend uses native system APIs with zero runtime interpreters, strict memory safety across the core (`#![forbid(unsafe_code)]`), and consistent behavior across Windows 10/11, macOS (Apple Silicon & Intel), and Linux (X11 / XWayland / Wayland).
 
 ---
 
 ## Live HUD Preview
 
-Whenever ComputerDive is active, a click-through, per-pixel alpha Win32 overlay surrounds your screen with a **glowing electric-blue frame**, an animated cyan-blue activity edge glow, a live **blue cursor ring with dual-ring click ripples**, and a top-center **Google Sans** pill reading **`Press ESC if you want to leave Computerdive`**:
+Whenever ComputerDive is active on **Windows**, **macOS**, or **Linux**, a native click-through transparent overlay frames the active monitor with a **glowing electric-blue border**, an animated cyan-blue activity edge glow, a live **blue cursor ring with dual-ring click ripples**, and a top-center **Google Sans** pill reading **`Press ESC if you want to leave Computerdive`**:
 
 <p align="center">
   <img src="docs/images/hud-preview.jpg" alt="ComputerDive Live Blue HUD with Google Sans Press ESC Banner" width="92%" />
 </p>
 
-Pressing **`ESC`** at any instant immediately closes the overlay, releases any held mouse button, and halts automation (`SafetyError::UserEscaped`).
+Pressing **`ESC`** at any instant immediately closes the HUD, releases any held mouse buttons, and halts automation (`SafetyError::UserEscaped`).
+
+---
+
+## Platform Support Matrix
+
+Every feature is natively implemented with full parity across all three desktop operating systems:
+
+| Capability | Windows (10 / 11) | macOS (Apple Silicon & Intel) | Linux (X11 / XWayland / Wayland) |
+| :--- | :--- | :--- | :--- |
+| **Screen Capture** | GDI `BitBlt` (`SRCCOPY \| CAPTUREBLT`) + `GetDIBits` | CoreGraphics `CGWindowListCreateImage` (Retina-aware, `screencapture` fallback) | Pure-Rust `x11rb` `GetImage` (Wayland `grim` fallback) |
+| **Display & DPI** | Per-Monitor DPI V2 (`EnumDisplayMonitors`) | CoreGraphics global display points (`CGGetActiveDisplayList`) | XRandR multi-monitor (`randr_get_screen_resources_current`) |
+| **Mouse & Drag** | Hardware `SendInput` (`MOUSEEVENTF_VIRTUALDESK`) | `CGEventCreateMouseEvent` (`ClickState`, `MouseDragged`, 2-axis scroll) | XTest `fake_input` (motion, buttons, wheel 4–7, eased drag) |
+| **Keyboard & Unicode** | Hardware `SendInput` + `KEYEVENTF_UNICODE` | `CGEventCreateKeyboardEvent` + `CGEventKeyboardSetUnicodeString` | XTest KeySym → live keymap + dynamic Unicode keycode binding |
+| **Window Management** | `EnumWindows`, `GetForegroundWindow`, `ShowWindow` | `CGWindowListCopyWindowInfo` + System Events AppleScript | EWMH (`_NET_CLIENT_LIST`, `_NET_ACTIVE_WINDOW`, `_NET_WM_STATE`) |
+| **Clipboard** | Native UTF-16 `CF_UNICODETEXT` | Native `pbcopy` / `pbpaste` (UTF-8) | `xclip`, `xsel`, or `wl-copy` / `wl-paste` |
+| **Click-Through HUD** | Win32 `UpdateLayeredWindow` (`WS_EX_TRANSPARENT`) | AppKit borderless `NSWindow` (`setIgnoresMouseEvents:YES`) via main-thread helper | X11 32-bit ARGB override-redirect window + empty XShape input region |
+| **16ms `ESC` Kill-Switch** | `GetAsyncKeyState(VK_ESCAPE)` | `CGEventSourceKeyState(kVK_Escape)` | X11 `query_keymap` (`XK_Escape`) |
 
 ---
 
@@ -38,134 +61,165 @@ Pressing **`ESC`** at any instant immediately closes the overlay, releases any h
 
 | Module | Safety Guarantee | Responsibility |
 | :--- | :--- | :--- |
-| [`src/mcp.rs`](src/mcp.rs) | `#![forbid(unsafe_code)]` | Zero-overhead JSON-RPC 2.0 stdio MCP server exposing 9 lean tools + compact JSON & native `image` content blocks. |
-| [`src/controller.rs`](src/controller.rs) | `#![forbid(unsafe_code)]` | Orchestrates full-session HUD lifecycle, pre-flight batch validation, duplicate-frame deduplication, mouse/keyboard/window/clipboard ops. |
-| [`src/safety.rs`](src/safety.rs) | `#![forbid(unsafe_code)]` | Top-left `(0, 0)` failsafe, `ESC` kill-switch error, blocked dangerous hotkeys (`Ctrl+Alt+Del`, `Win+L`, `Alt+F4`), text/NUL validation, rate limiter, JSONL audit log. |
-| [`src/capture.rs`](src/capture.rs) | `#![forbid(unsafe_code)]` | Lanczos3 resizing, glowing blue cursor pointer + ring overlay, optional `0..1000` coordinate grid, 64-bit FNV-1a perceptual frame hash, JPEG/PNG base64 encoding. |
-| [`src/coordinates.rs`](src/coordinates.rs) | `#![forbid(unsafe_code)]` | Bidirectional DPI-aware coordinate mapping across `image` pixels, Gemini-native `0..1000` `normalized` space, `physical` OS pixels, and Win32 `0..65535` virtual-desktop space (including negative secondary monitor offsets). |
-| [`src/config.rs`](src/config.rs) | `#![forbid(unsafe_code)]` | Environment-driven runtime configuration with safe defaults and clamping. |
-| [`src/platform/windows.rs`](src/platform/windows.rs) | Isolated FFI + RAII `Drop` guards | Official Microsoft `windows` crate (`0.58`): Per-Monitor DPI V2, GDI `BitBlt` capture, hardware `SendInput` (mouse, scan-code hotkeys, `KEYEVENTF_UNICODE`), window management, UTF-16 clipboard. |
-| [`src/platform/macos.rs`](src/platform/macos.rs) | Isolated FFI + RAII `Drop` guards | Native CoreGraphics + CoreFoundation: Retina-aware `CGWindowListCreateImage` (with `screencapture` fallback), `CGEvent` mouse/drag/scroll/hotkeys/Unicode typing, `CGWindowListCopyWindowInfo` + System Events window control, `pbcopy`/`pbpaste` clipboard. |
-| [`src/platform/linux.rs`](src/platform/linux.rs) | `#![forbid(unsafe_code)]` | Pure-Rust `x11rb` (zero C dev libraries needed): XRandR multi-monitor, X11 `GetImage` capture (with Wayland `grim` fallback), XTest mouse/keyboard/dynamic Unicode keymap, EWMH window management, `xclip`/`xsel`/`wl-clipboard`. |
-| [`src/overlay.rs`](src/overlay.rs) | Cross-platform click-through HUD | Glowing blue border + embedded [`GoogleSans.ttf`](assets/fonts/GoogleSans.ttf) ESC banner + animated edge glow + click ripples + 16ms ESC watcher: Win32 `UpdateLayeredWindow` (Windows), AppKit borderless click-through `NSWindow` (macOS), and X11 32-bit ARGB + XShape empty input window (Linux). |
+| [`src/mcp.rs`](src/mcp.rs) | `#![forbid(unsafe_code)]` | Zero-overhead JSON-RPC 2.0 stdio MCP server exposing 9 lean tools with compact JSON & native `image` blocks. |
+| [`src/controller.rs`](src/controller.rs) | `#![forbid(unsafe_code)]` | Orchestrates HUD lifecycle, pre-flight batch validation, duplicate-frame deduplication, and input/window/clipboard operations. |
+| [`src/safety.rs`](src/safety.rs) | `#![forbid(unsafe_code)]` | Top-left `(0, 0)` failsafe, `ESC` kill-switch, blocked dangerous hotkeys (`Ctrl+Alt+Del`, `Win/Super+L`, `Ctrl+Cmd+Q`, `Alt+F4`), text/NUL validation, rate limiter, and JSONL audit log. |
+| [`src/capture.rs`](src/capture.rs) | `#![forbid(unsafe_code)]` | Lanczos3 downscaling, glowing blue cursor pointer + ring overlay, optional `0..1000` coordinate grid, 64-bit FNV-1a perceptual frame hash, and JPEG/PNG base64 encoding. |
+| [`src/coordinates.rs`](src/coordinates.rs) | `#![forbid(unsafe_code)]` | Bidirectional DPI/Retina-aware coordinate mapping across `image`, `normalized` (`0..1000`), `physical`, and Win32 virtual-desktop (`0..65535`) spaces, including negative multi-monitor offsets. |
+| [`src/config.rs`](src/config.rs) | `#![forbid(unsafe_code)]` | Environment-driven runtime configuration with safe defaults and bounds clamping. |
+| [`src/platform/mod.rs`](src/platform/mod.rs) | Cross-platform dispatch | Unified OS abstraction (`MonitorInfo`, `WindowInfo`, `CapturedImage`, `PlatformError`) routing to Windows, macOS, or Linux. |
+| [`src/platform/windows.rs`](src/platform/windows.rs) | Isolated FFI + RAII `Drop` guards | Official Microsoft `windows` crate (`0.58`) with RAII handle guards for GDI, clipboard, and `SendInput`. |
+| [`src/platform/macos.rs`](src/platform/macos.rs) | Isolated FFI + RAII `Drop` guards | Direct Apple CoreGraphics & CoreFoundation framework bindings with RAII `CFRelease` / `CGImageRelease` guards. |
+| [`src/platform/linux.rs`](src/platform/linux.rs) | `#![forbid(unsafe_code)]` | 100% pure-Rust `x11rb` backend (XRandR, XTest, EWMH) — requires zero C X11 dev libraries to compile. |
+| [`src/overlay.rs`](src/overlay.rs) | Cross-platform HUD engine | Shared safe Rust premultiplied BGRA compositor + embedded [`GoogleSans.ttf`](assets/fonts/GoogleSans.ttf) (`fontdue`) driving native Win32, AppKit, and X11 click-through windows. |
 
 ---
 
-## Add `/computerdive` to Your Antigravity (Quick Start)
+## Quick Start — Global Antigravity Install (`/computerdive`)
 
-Anyone on **Windows 10/11**, **macOS (Apple Silicon & Intel)**, or **Linux (X11 / XWayland / Wayland)** can install **ComputerDive** globally in Antigravity and use the `/computerdive` slash command in **every** workspace:
+Install **ComputerDive** once globally so `/computerdive` is available across every Antigravity workspace on your machine.
 
 ### Windows (PowerShell)
+
+**Prerequisites:** Rust toolchain (`rustup` / `cargo`) + Visual Studio 2022 C++ Build Tools (auto-located by `build-release.ps1`).
+
 ```powershell
 git clone https://github.com/Yahiaashry/ComputerDive.git
 cd ComputerDive
 .\scripts\install-global.ps1
 ```
-- **Prerequisites**: Rust toolchain (`rustup` / `cargo`) + Visual Studio 2022 C++ Build Tools (auto-detected by `build-release.ps1`).
-- **Uninstall**: `.\scripts\uninstall-global.ps1`
 
-### macOS & Linux (Bash / Zsh)
+To uninstall:
+```powershell
+.\scripts\uninstall-global.ps1
+```
+
+### macOS (Bash / Zsh — Apple Silicon & Intel)
+
+**Prerequisites:** Rust toolchain (`rustup` / `cargo`) + Xcode Command Line Tools (`xcode-select --install`).
+
 ```bash
 git clone https://github.com/Yahiaashry/ComputerDive.git
 cd ComputerDive
-chmod +x scripts/*.sh
 ./scripts/install-global.sh
 ```
-- **macOS Prerequisites**: Rust toolchain + Xcode Command Line Tools (`xcode-select --install`). Grant **Screen Recording** and **Accessibility** permissions in *System Settings → Privacy & Security*.
-- **Linux Prerequisites**: Rust toolchain only (pure-Rust `x11rb` requires **zero** C X11 dev libraries to compile!). For clipboard support, install `xclip` or `xsel` (or `wl-clipboard` + `grim` on Wayland).
-- **Uninstall**: `./scripts/uninstall-global.sh`
 
-### Use It in Antigravity
-1. Open **Antigravity → Plugins / Customizations** and confirm **Computerdive** is enabled (refresh or restart Antigravity once if it was just installed).
-2. In any chat, invoke the slash command:
+> **macOS Permissions:** Grant **Screen Recording** and **Accessibility** permissions to your terminal / Antigravity in **System Settings → Privacy & Security**.
+
+To uninstall:
+```bash
+./scripts/uninstall-global.sh
+```
+
+### Linux (Bash / Zsh — X11 / XWayland / Wayland)
+
+**Prerequisites:** Rust toolchain (`rustup` / `cargo`) only — no C X11 development headers required. For clipboard operations, install `xclip` or `xsel` (or `wl-clipboard` + `grim` on pure Wayland).
+
+```bash
+git clone https://github.com/Yahiaashry/ComputerDive.git
+cd ComputerDive
+./scripts/install-global.sh
+```
+
+To uninstall:
+```bash
+./scripts/uninstall-global.sh
+```
+
+### Using `/computerdive` in Antigravity
+
+1. Open **Antigravity → Plugins / Customizations** and confirm **Computerdive** is enabled (refresh or restart Antigravity once after installing).
+2. In any chat, invoke `/computerdive`:
    ```text
    /computerdive search Google Images for a cute cat photo and save it to my Downloads folder
    ```
    ```text
-   /computerdive open a text editor, type a quick checklist, and save it to my Desktop
+   /computerdive open a text editor, write a quick project checklist, and save it to my Desktop
    ```
 
 ---
 
 ## Token-Efficiency Engine
 
-ComputerDive is engineered from the ground up to use the **minimum possible AI tokens** without reducing mouse or keyboard precision:
+ComputerDive is engineered to minimize multimodal AI token usage without compromising click or typing precision:
 
-| Optimization | How It Works | Token Savings |
+| Optimization | Mechanism | Token Savings |
 | :--- | :--- | :--- |
-| **64-bit Frame Deduplication** | Computes a fast FNV-1a visual fingerprint on every capture; if a `wait` or `post_screenshot` frame is unchanged, skips the duplicate image and returns `{"ok":true,"unchanged":true}`. | **~100%** on unchanged frames |
-| **Compact JSON Responses** | Returns `{"cur":[512,288],"img":[1024,576],"ok":true,"win":"..."}` and `{"ok":true,"n":5}` instead of verbose nested payloads. | **~88%** fewer response text tokens |
-| **Smart Default Resolution** | Defaults to `1024px` wide JPEG (quality `75`) — crisp UI readability with far fewer vision tiles, plus `region` zoom for tiny elements. | **~35–50%** fewer vision tokens |
-| **Active-Window Cropping** | `active_window_only: true` captures only the foreground app instead of the whole desktop while keeping click coordinates exact. | **~40–70%** fewer pixels |
-| **Atomic Action Batching** | `computerdive_action_batch` executes multi-step UI sequences (click → select-all → type → Enter) in a single turn with one final screenshot. | **3×–5×** fewer LLM round-trips |
-| **Lean MCP Tool Schemas** | Concise schema descriptions reduce per-turn tool-definition overhead across every turn of a conversation. | **~60%** smaller schema payload |
+| **64-bit Frame Deduplication** | Computes a fast quantized FNV-1a perceptual hash on every capture; unchanged frames return `{"ok":true,"unchanged":true}` instead of re-sending identical images. | **~100%** on unchanged frames |
+| **Compact JSON Responses** | Emits minimal payloads like `{"cur":[512,288],"img":[1024,576],"ok":true,"win":"..."}` and `{"ok":true,"n":5}`. | **~88%** fewer response text tokens |
+| **Smart Default Resolution** | Defaults to `1024px` wide JPEG (quality `75`) with `region=[x,y,w,h]` zoom for fine UI controls. | **~35–50%** fewer vision tokens |
+| **Active-Window Cropping** | `active_window_only: true` captures only the foreground window while keeping click coordinates exact. | **~40–70%** fewer pixels |
+| **Atomic Action Batching** | `computerdive_action_batch` executes multi-step sequences (click → select → type → Enter) in a single tool call with one post-action screenshot. | **3×–5×** fewer LLM round-trips |
+| **Lean MCP Tool Schemas** | Concise JSON schemas reduce fixed per-turn context overhead across long sessions. | **~60%** smaller schema payload |
 
 ---
 
 ## Safety by Construction
 
-- **Memory Safety**: `#![forbid(unsafe_code)]` across all core modules; isolated Win32 FFI with RAII `Drop` guards (`ScreenDc`, `MemDc`, `OwnedBitmap`, `SelectedObject`, `ClipboardGuard`, `GlobalLockGuard`, `OwnedHwnd`, `OwnedDib`).
-- **Instant `ESC` Kill-Switch**: Press **`ESC`** at any time to immediately close the HUD, release held buttons, and abort execution.
-- **Top-Left `(0, 0)` Failsafe**: Moving the physical mouse into the top-left corner immediately aborts mouse/keyboard injection (including mid-drag).
-- **Pre-Flight Batch Validation**: Validates every step in `computerdive_action_batch` before step 0 runs so an invalid later step never causes partial side effects.
-- **Blocked Dangerous Hotkeys**: Blocks `Ctrl+Alt+Delete`, `Win+L`, and `Alt+F4` by default (`COMPUTERDIVE_ALLOW_DANGEROUS_HOTKEYS=false`).
-- **Rate Limiter, Input Guards & Audit Log**: Rejects `NaN`/infinite coordinates, NUL bytes, oversized typing payloads (`max_type_length=4000`), and runaway loops (`max_actions_per_minute=300`), while logging every action to `~/.computerdive/audit.jsonl`.
+- **Memory Safety:** `#![forbid(unsafe_code)]` across all core modules and the entire Linux backend; isolated Windows and macOS FFI layers enforce RAII `Drop` guards to prevent handle and memory leaks.
+- **Instant `ESC` Kill-Switch:** Pressing **`ESC`** at any moment immediately closes the HUD, releases any held mouse buttons, and aborts automation.
+- **Top-Left `(0, 0)` Failsafe:** Moving the cursor into the top-left corner immediately aborts input injection (including mid-drag).
+- **Pre-Flight Batch Validation:** Every step in `computerdive_action_batch` is validated before step `0` executes, preventing partial side effects from malformed or blocked later steps.
+- **Blocked Dangerous Hotkeys:** Blocks `Ctrl+Alt+Delete`, `Win/Super+L`, `Ctrl+Cmd+Q`, and `Alt+F4` by default (`COMPUTERDIVE_ALLOW_DANGEROUS_HOTKEYS=false`).
+- **Input Guards, Rate Limiting & Audit Log:** Rejects `NaN`/infinite coordinates, NUL bytes, oversized typing payloads (`max_type_length=4000`), and runaway loops (`max_actions_per_minute=300`), while appending structured JSONL entries to `~/.computerdive/audit.jsonl`.
 
 ---
 
 ## MCP Tools Reference
 
-| Tool | Purpose |
+| Tool | Description |
 | :--- | :--- |
 | `computerdive_screenshot` | Capture monitor, `active_window_only`, or zoomed `region=[x,y,w,h]` with blue cursor & optional `0..1000` grid |
-| `computerdive_mouse` | `move`, `click`, `double_click`, `triple_click`, `right_click`, `middle_click`, `down`, `up`, `drag`, `scroll` + `wheel` button alias & modifier `keys` |
-| `computerdive_keyboard` | `type` (full Unicode via `KEYEVENTF_UNICODE`), `press`, `hotkey`, `key_down`, `key_up` |
-| `computerdive_action_batch` | Pre-flight validated atomic sequence of `mouse`, `keyboard`, and `wait` steps + final screenshot |
-| `computerdive_wait` | Interruptible wait (ESC-aware) + deduplicated post-screenshot |
+| `computerdive_mouse` | `move`, `click`, `double_click`, `triple_click`, `right_click`, `middle_click`, `down`, `up`, `drag`, `scroll` + `wheel` alias & modifier `keys` |
+| `computerdive_keyboard` | `type` (full native Unicode), `press`, `hotkey`, `key_down`, `key_up` |
+| `computerdive_action_batch` | Pre-flight validated atomic sequence of `mouse`, `keyboard`, and `wait` steps + optional final screenshot |
+| `computerdive_wait` | Interruptible (`ESC`-aware) wait + deduplicated post-screenshot |
 | `computerdive_windows` | `list_monitors`, `list_windows`, `get_active`, `focus`, `minimize`, `maximize`, `restore` |
-| `computerdive_clipboard` | `read` / `write` UTF-16 Unicode text on the Windows clipboard |
-| `computerdive_overlay` | `start`, `stop`, or check `status` of the blue HUD frame & ESC state |
-| `computerdive_status` | Inspect Rust version, DPI mode, monitors, active window, and safety configuration |
+| `computerdive_clipboard` | `read` / `write` UTF-8 / Unicode text on the system clipboard |
+| `computerdive_overlay` | `start`, `stop`, or check `status` of the live blue HUD frame & `ESC` exit state |
+| `computerdive_status` | Inspect platform, Rust version, DPI mode, monitors, active window, and safety configuration |
 
 ---
 
 ## CLI & Configuration
 
+### Building & Running Locally
+
+**Windows (PowerShell):**
 ```powershell
-# Build optimized release binary (auto-finds VS 2022 vcvars64.bat)
 .\scripts\build-release.ps1
-
-# Run full integration test suite
 cargo test
-
-# Diagnostics: DPI mode, monitors, active window, safety config
 .\target\release\computerdive.exe check
-
-# Preview the live blue HUD + Google Sans ESC banner (press ESC to exit)
 .\target\release\computerdive.exe overlay --seconds 15
-
-# Capture a test screenshot with a 0..1000 coordinate grid
 .\target\release\computerdive.exe screenshot -o test.jpg --grid
-
-# Start the MCP stdio server
 .\target\release\computerdive.exe serve
+```
+
+**macOS & Linux (Bash / Zsh):**
+```bash
+./scripts/build-release.sh
+cargo test
+./target/release/computerdive check
+./target/release/computerdive overlay --seconds 15
+./target/release/computerdive screenshot -o test.jpg --grid
+./target/release/computerdive serve
 ```
 
 ### Environment Variables
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `COMPUTERDIVE_OVERLAY` | `true` | Auto-show the glowing blue HUD & Google Sans ESC banner during sessions |
-| `COMPUTERDIVE_MAX_WIDTH` | `1024` | Max screenshot width in pixels (`0` = native unscaled) |
-| `COMPUTERDIVE_IMAGE_FORMAT` | `jpeg` | `jpeg` or `png` |
-| `COMPUTERDIVE_JPEG_QUALITY` | `75` | JPEG quality (`1..95`) |
-| `COMPUTERDIVE_COMPACT_RESPONSES` | `true` | Ultra-compact JSON responses to minimize LLM token usage |
-| `COMPUTERDIVE_SKIP_UNCHANGED` | `true` | Skip duplicate unchanged screenshots (`unchanged: true`) |
-| `COMPUTERDIVE_FAILSAFE` | `true` | Abort input if physical cursor is at top-left `(0, 0)` |
-| `COMPUTERDIVE_ALLOW_DANGEROUS_HOTKEYS` | `false` | Allow `Ctrl+Alt+Del`, `Win+L`, `Alt+F4` |
-| `COMPUTERDIVE_DRY_RUN` | `false` | Simulate all actions without injecting Win32 input |
-| `COMPUTERDIVE_AUDIT_LOG` | `~/.computerdive/audit.jsonl` | JSONL audit log path (`off` to disable) |
-| `COMPUTERDIVE_MASK_AUDIT_TEXT` | `false` | Mask typed text in audit logs |
+| `COMPUTERDIVE_OVERLAY` | `true` | Automatically display the glowing blue HUD & Google Sans `ESC` banner during sessions |
+| `COMPUTERDIVE_MAX_WIDTH` | `1024` | Max screenshot width in pixels (`0` = native unscaled resolution) |
+| `COMPUTERDIVE_IMAGE_FORMAT` | `jpeg` | Output image format (`jpeg` or `png`) |
+| `COMPUTERDIVE_JPEG_QUALITY` | `75` | JPEG compression quality (`1..95`) |
+| `COMPUTERDIVE_COMPACT_RESPONSES` | `true` | Emit compact JSON responses to minimize LLM token consumption |
+| `COMPUTERDIVE_SKIP_UNCHANGED` | `true` | Omit duplicate unchanged screenshots (`unchanged: true`) |
+| `COMPUTERDIVE_FAILSAFE` | `true` | Abort input if the physical cursor is in the top-left `(0, 0)` corner |
+| `COMPUTERDIVE_ALLOW_DANGEROUS_HOTKEYS` | `false` | Permit `Ctrl+Alt+Del`, `Win/Super+L`, `Ctrl+Cmd+Q`, and `Alt+F4` |
+| `COMPUTERDIVE_DRY_RUN` | `false` | Simulate all actions without injecting OS mouse/keyboard input |
+| `COMPUTERDIVE_AUDIT_LOG` | `~/.computerdive/audit.jsonl` | Path to JSONL audit log (`off` to disable) |
+| `COMPUTERDIVE_MASK_AUDIT_TEXT` | `false` | Redact typed text payloads in audit log entries |
 
 ---
 
@@ -176,27 +230,34 @@ ComputerDive/
 ├── Cargo.toml
 ├── LICENSE
 ├── README.md
+├── .github/
+│   └── workflows/
+│       └── ci.yml                         # Multi-OS CI matrix (Windows, macOS, Linux + Xvfb)
 ├── assets/
 │   └── fonts/
-│       └── GoogleSans.ttf                 # Embedded Google Sans Flex TrueType font
+│       └── GoogleSans.ttf                 # Embedded Google Sans TrueType font
 ├── docs/
 │   └── images/
-│       ├── banner.jpg                     # GitHub hero banner & logo
-│       ├── architecture.jpg               # Visual system architecture diagram
-│       └── hud-preview.jpg                # Real live HUD screenshot
+│       ├── banner.jpg                     # Hero banner & logo
+│       ├── architecture.jpg               # System architecture diagram
+│       └── hud-preview.jpg                # Live HUD preview
 ├── src/
 │   ├── lib.rs                             # Crate root
 │   ├── main.rs                            # CLI (serve, check, screenshot, overlay)
 │   ├── config.rs                          # Environment config (#![forbid(unsafe_code)])
-│   ├── coordinates.rs                     # DPI & multi-space mapper (#![forbid(unsafe_code)])
+│   ├── coordinates.rs                     # DPI/Retina coordinate mapper (#![forbid(unsafe_code)])
 │   ├── safety.rs                          # Failsafe, hotkeys, rate limit, audit (#![forbid(unsafe_code)])
-│   ├── capture.rs                         # Resize, blue cursor, grid, frame hash (#![forbid(unsafe_code)])
+│   ├── capture.rs                         # Resize, cursor ring, grid, frame hash (#![forbid(unsafe_code)])
 │   ├── controller.rs                      # Orchestrator & pre-flight batch (#![forbid(unsafe_code)])
-│   ├── mcp.rs                             # Lean JSON-RPC 2.0 stdio MCP server (#![forbid(unsafe_code)])
-│   ├── win32.rs                           # Isolated Win32 FFI with RAII Drop guards
-│   └── overlay.rs                         # Live blue HUD + Google Sans + ESC watcher
+│   ├── mcp.rs                             # JSON-RPC 2.0 stdio MCP server (#![forbid(unsafe_code)])
+│   ├── overlay.rs                         # Cross-platform click-through blue HUD + ESC watcher
+│   └── platform/
+│       ├── mod.rs                         # Cross-platform OS abstraction & dispatch
+│       ├── windows.rs                     # Win32 GDI, SendInput, HWND, UTF-16 clipboard
+│       ├── macos.rs                       # CoreGraphics, CoreFoundation, CGEvent, pbcopy/pbpaste
+│       └── linux.rs                       # Pure-Rust x11rb (XRandR, XTest, EWMH, Wayland fallbacks)
 ├── tests/
-│   └── integration.rs                     # 8 integration & safety tests
+│   └── integration.rs                     # Cross-platform integration & safety test suite
 ├── .agents/plugins/computerdive/          # Antigravity plugin bundle (/computerdive)
 │   ├── plugin.json
 │   ├── mcp_config.json
@@ -204,9 +265,12 @@ ComputerDive/
 │   ├── skills/computerdive/SKILL.md
 │   └── rules/AGENTS.md
 └── scripts/
-    ├── build-release.ps1                  # One-click MSVC release builder
-    ├── install-global.ps1                 # Portable global Antigravity plugin installer
-    └── uninstall-global.ps1               # Clean global uninstaller
+    ├── build-release.ps1                  # Windows MSVC release builder
+    ├── install-global.ps1                 # Windows global Antigravity installer
+    ├── uninstall-global.ps1               # Windows global uninstaller
+    ├── build-release.sh                   # macOS / Linux release builder
+    ├── install-global.sh                  # macOS / Linux global Antigravity installer
+    └── uninstall-global.sh                # macOS / Linux global uninstaller
 ```
 
 ---
